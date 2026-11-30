@@ -1,12 +1,9 @@
 import { h } from "../../js/shared/dom.js";
-import { createProduct, normalizeCatalog, slugify, validateCatalog } from "../../js/shared/schema.js";
-import { CONFIG, repoPath } from "./config.js";
-import { createGitHubClient } from "./github.js";
+import { createProduct, normalizeCatalog, validateCatalog } from "../../js/shared/schema.js";
+import { api } from "./api.js";
 import { resizeImage } from "./image.js";
-import { clearSession, loadSession, saveSession } from "./session.js";
 import { createStore } from "./store.js";
 import { renderEditor } from "./ui/editor.js";
-import { renderLogin } from "./ui/login.js";
 
 if (window.top !== window.self) {
   document.body.textContent = "Abra o painel diretamente no navegador, não dentro de outra página.";
@@ -14,7 +11,7 @@ if (window.top !== window.self) {
 }
 
 const root = document.querySelector("#app");
-const store = createStore({ view: "login", client: null, catalog: null, sha: null, dirty: false, busy: false, message: "", previews: {} });
+const store = createStore({ view: "loading", user: "", catalog: null, sha: null, dirty: false, busy: false, message: "", previews: {} });
 
 const actions = {
   edit: (mutator, options) => update(mutator, options),
@@ -26,31 +23,30 @@ const actions = {
   },
   async upload(index, file) {
     if (!file) return;
-    const { client, catalog } = store.get();
+    const { catalog } = store.get();
     const product = catalog.products[index];
+
     await run("Enviando foto…", async () => {
-      const { base64, previewUrl, extension } = await resizeImage(file);
-      const webPath = `${CONFIG.imageDir}/${slugify(product.name) || product.id}-${Date.now()}.${extension}`;
-      await client.uploadFile(repoPath(webPath), base64, `Adiciona foto de ${product.name}`);
-      update((c) => { c.products[index].image = webPath; });
-      store.set({ previews: { ...store.get().previews, [webPath]: previewUrl } });
+      const { base64, previewUrl } = await resizeImage(file);
+      const { path } = await api.uploadImage(product.name || product.id, base64);
+      update((c) => { c.products[index].image = path; });
+      store.set({ previews: { ...store.get().previews, [path]: previewUrl } });
       return "Foto enviada. Clique em Salvar para publicar.";
     });
   },
   async save() {
-    const { client, catalog, sha } = store.get();
+    const { catalog, sha } = store.get();
     const errors = validateCatalog(catalog);
     if (errors.length) return store.set({ message: errors.join(" ") });
 
     await run("Salvando…", async () => {
-      const newSha = await client.writeJson(repoPath(CONFIG.dataFile), catalog, sha, "Atualiza catálogo pelo painel");
+      const { sha: newSha } = await api.saveCatalog(catalog, sha);
       store.set({ sha: newSha, dirty: false });
       return "Salvo! O site atualiza em cerca de 1 minuto.";
     });
   },
   logout() {
-    clearSession();
-    store.set({ view: "login", client: null, catalog: null, dirty: false, message: "" });
+    window.location.assign("/cdn-cgi/access/logout");
   },
 };
 
@@ -80,32 +76,27 @@ async function run(busyMessage, task) {
   }
 }
 
-async function connect(token, remember) {
-  store.set({ busy: true, message: "" });
-  const client = createGitHubClient({ ...CONFIG, token });
+async function load() {
+  store.set({ view: "loading", message: "" });
   try {
-    if (!(await client.canWrite())) throw new Error("Esta conta não tem permissão para editar este site.");
-    const { data, sha } = await client.readJson(repoPath(CONFIG.dataFile));
-    saveSession(token, remember);
-    store.set({ view: "editor", client, sha, catalog: normalizeCatalog(data), dirty: false, busy: false, message: "" });
+    const { catalog, sha, user } = await api.loadCatalog();
+    store.set({ view: "editor", catalog: normalizeCatalog(catalog), sha, user, dirty: false, busy: false, message: "" });
   } catch (error) {
-    clearSession();
-    store.set({ view: "login", busy: false, message: error.message });
+    store.set({ view: "error", message: error.message });
   }
 }
 
-function render(state) {
-  root.replaceChildren(
-    state.view === "editor"
-      ? renderEditor(state, actions)
-      : renderLogin({ onSubmit: connect, message: state.message, busy: state.busy })
-  );
+function renderStatus({ view, message }) {
+  return h("main", { class: "login" },
+    h("h1", { class: "topbar__title" }, "Painel Norte"),
+    h("p", { class: "status", role: "status" }, view === "loading" ? "Carregando…" : message),
+    view === "error" && h("button", { class: "btn btn--primary", type: "button", onClick: load }, "Tentar de novo"));
 }
+
+store.subscribe((state) => root.replaceChildren(state.view === "editor" ? renderEditor(state, actions) : renderStatus(state)));
 
 window.addEventListener("beforeunload", (event) => {
   if (store.get().dirty) event.preventDefault();
 });
 
-store.subscribe(render);
-const saved = loadSession();
-saved ? connect(saved.token, saved.remember) : render(store.get());
+load();

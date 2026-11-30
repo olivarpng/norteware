@@ -13,6 +13,7 @@ export function renderEditor(state, actions) {
     h("header", { class: "topbar" },
       h("h1", { class: "topbar__title" }, "Painel Norte"),
       h("div", { class: "topbar__actions" },
+        state.user && h("span", { class: "hint topbar__user" }, state.user),
         h("a", { class: "link", href: "../", target: "_blank", rel: "noopener" }, "Ver site"),
         button("Sair", actions.logout),
         h("button", { class: "btn btn--primary btn--small", type: "button", "data-save": true, disabled: !dirty || busy, onClick: actions.save }, busy ? "Aguarde…" : "Salvar alterações"))),

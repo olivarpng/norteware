@@ -5,26 +5,28 @@ Landing page streetwear da loja [@nortewearbr](https://www.instagram.com/nortewe
 ## Estrutura
 
 ```
-norteware/
-  index.html            marcação semântica
-  data/products.json    catálogo: drop atual, peças, preços e estoque por tamanho
-  css/                  tokens, base, components, cart, sections, animations
+norteware/                 o site (é esta pasta que vai para o ar)
+  index.html               marcação semântica
+  data/products.json       catálogo: drop, peças, preços e estoque por tamanho
+  css/                     tokens, base, components, cart, sections, animations
   js/
-    main.js             ponto de entrada do site
-    shared/             regras puras (catálogo, carrinho, formatação), usadas pelo site e pelo painel
-    site/               cards, carrinho, carrossel e fallback de rolagem
-  admin/                painel de gestão (index.html, admin.css, js/)
-  assets/               logo, favicon e fotos das peças
-  tests/                testes automatizados (node --test)
+    main.js                ponto de entrada do site
+    shared/                regras puras (catálogo, carrinho, formatação), usadas pelo site, painel e servidor
+    site/                  cards, carrinho, carrossel, fumaça e fallback de rolagem
+  gestao-k7q2x/            painel de gestão (endereço escondido; veja docs/CLOUDFLARE.md)
+  assets/                  logo, favicon e fotos das peças
+  tests/                   testes do site
+functions/api/admin/       o "porteiro": rotas do servidor que o painel chama
+server/                    verificação do login, acesso ao repositório e validações (com testes)
+docs/CLOUDFLARE.md         como colocar no ar e ligar o login
 ```
 
 ## Como o painel funciona
 
 1. O site lê `data/products.json` e desenha os cards.
-2. O painel (`/admin/`) edita esse mesmo arquivo pela API do GitHub. Cada "Salvar" vira um commit.
-3. O GitHub Pages republica o site em cerca de 1 minuto.
-
-Não há servidor nem banco de dados. Quem controla o acesso é o GitHub: só quem tem a chave de acesso consegue salvar. A chave fica só no navegador de quem entrou, então marque "Lembrar neste aparelho" apenas em um aparelho seu.
+2. Quem abre o painel passa antes pelo **Cloudflare Access**: digita o e-mail e recebe um código. Só e-mails autorizados entram.
+3. O painel chama o "porteiro" (`/api/admin/*`). Ele confere de novo o login, valida os dados e grava no repositório usando uma chave do GitHub guardada **no servidor**. O dono da loja nunca vê GitHub nem chave.
+4. Cada "Salvar" vira um commit, e a Cloudflare Pages republica o site em cerca de 1 minuto. As fotos ficam em `norteware/assets/products/` dentro do repositório.
 
 ## Tipos de peça e tamanhos
 
@@ -59,11 +61,10 @@ O site não sabe quando um pedido é fechado, então **o estoque não baixa sozi
 ## Rodar local
 
 ```
-npm start        # servidor em http://localhost:8080/norteware/
-npm test         # testes
+npm test         # todos os testes (site e servidor)
 ```
 
-O site precisa de um servidor local porque lê o `products.json`.
+Para ver o site local, rode um servidor simples dentro da pasta `norteware/` (por exemplo `python3 -m http.server 8080`), porque ele lê o `products.json`. O painel só funciona no ar, depois de configurar a Cloudflare.
 
 ## Ferramenta de design (Claude Code)
 
@@ -72,5 +73,5 @@ A pasta `.claude/skills/ui-ux-pro-max/` tem o UI/UX Pro Max, uma base de consult
 ## Personalizar
 
 - **Cores e fontes:** `css/tokens.css`.
-- **Endereço do repositório e pastas usadas pelo painel:** `admin/js/config.js` (ajuste `siteRoot` se mover o site para a raiz).
+- **Repositório, chave do GitHub e e-mails autorizados:** variáveis do projeto na Cloudflare (lista em `docs/CLOUDFLARE.md`).
 - **Tamanhos e selos disponíveis:** `js/shared/schema.js`.

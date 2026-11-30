@@ -1,2 +1,4 @@
 *.pyc
+.dev.vars
+.wrangler/
 __pycache__/
